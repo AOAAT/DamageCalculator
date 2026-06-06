@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>精灵伤害结算 - 可视化分析工具 v2</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8fafc;
+            margin: 0;
+            padding: 20px;
+            color: #334155;
+        }
+        .container {
+            display: flex;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .panel {
+            background: #fff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        .controls {
+            flex: 1;
+            min-width: 350px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .visualization {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .section-title {
+            background: #e2e8f0;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-top: 15px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            font-size: 14px;
+            color: #0f172a;
+        }
+        .control-group {
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .control-group label {
+            font-size: 13px;
+            font-weight: 600;
+        }
+        input[type=number], select {
+            width: 100px;
+            padding: 6px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            text-align: right;
+        }
+        .result-cards {
+            display: flex;
+            gap: 20px;
+        }
+        .card {
+            flex: 1;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            color: #fff;
+        }
+        .card-power { background: linear-gradient(135deg, #f59e0b, #d97706); }
+        .card-damage { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+        .card h3 { margin: 0 0 10px 0; font-size: 16px; opacity: 0.9; }
+        .card .value { font-size: 36px; font-weight: bold; margin: 0; }
+        
+        .chart-container {
+            position: relative;
+            height: 350px;
+            width: 100%;
+        }
+        pre#logArea {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="panel controls">
+        <h2 style="margin-top: 0;">战斗环境与参数设置</h2>
+        
+        <div class="section-title">1. 技能基础属性</div>
+        <div class="control-group">
+            <label>技能基础威力 (手动输入)</label>
+            <input type="number" id="basePower" min="0" value="80">
+        </div>
+        <div class="control-group">
+            <label>威力加算加成 (定值)</label>
+            <input type="number" id="flatBonus" value="0">
+        </div>
+
+        <div class="section-title">2. 威力乘区修正</div>
+        <div class="control-group">
+            <label>是否触发本系加成 (STAB)</label>
+            <select id="isStab">
+                <option value="1" selected>是 (触发)</option>
+                <option value="0">否</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>精灵觉醒等级 (0-5)</label>
+            <input type="number" id="awakening" min="0" max="5" value="0">
+        </div>
+        <div class="control-group">
+            <label>特殊机制威力乘数</label>
+            <input type="number" id="extraMod" step="0.1" value="1.0">
+        </div>
+        <div class="control-group">
+            <label>系别克制关系</label>
+            <select id="typeMod">
+                <option value="2">单系克制 (x2)</option>
+                <option value="3">双系克制 (x3)</option>
+                <option value="1" selected>无克制 (x1)</option>
+                <option value="0.5">单系抵抗 (x0.5)</option>
+                <option value="0.25">双系抵抗 (x0.25)</option>
+            </select>
+        </div>
+
+        <div class="section-title">3. 战场Buff状态 (-50 ~ +50 层)</div>
+        <div class="control-group">
+            <label>攻击方 攻击状态层数</label>
+            <input type="number" id="atkBuff" min="-50" max="50" value="0">
+        </div>
+        <div class="control-group">
+            <label>防守方 防御状态层数</label>
+            <input type="number" id="defBuff" min="-50" max="50" value="0">
+        </div>
+
+        <div class="section-title">4. 最终结算面板</div>
+        <div class="control-group">
+            <label>攻击方 攻击属性值</label>
+            <input type="number" id="statAtk" min="1" value="300">
+        </div>
+        <div class="control-group">
+            <label>防守方 防御属性值</label>
+            <input type="number" id="statDef" min="1" value="150">
+        </div>
+        <div class="control-group">
+            <label>防御技能减伤 (%)</label>
+            <input type="number" id="mitigation" min="0" max="100" value="0">
+        </div>
+        <div class="control-group">
+            <label>技能连击数</label>
+            <input type="number" id="combo" min="1" value="1">
+        </div>
+    </div>
+
+    <div class="visualization">
+        <div class="result-cards">
+            <div class="card card-power">
+                <h3>UI显示：技能最终威力</h3>
+                <p class="value" id="displayPower">0</p>
+            </div>
+            <div class="card card-damage">
+                <h3>后台结算：技能总伤害</h3>
+                <p class="value" id="displayDamage">0</p>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3 style="margin-top: 0;">伤害随敌方防御力衰减曲线 (边际效应分析)</h3>
+            <div class="chart-container">
+                <canvas id="damageChart"></canvas>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3 style="margin-top: 0;">底层演算日志</h3>
+            <pre id="logArea"></pre>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 初始化图表
+    const ctx = document.getElementById('damageChart').getContext('2d');
+    const damageChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            datasets: [{
+                label: '最终总伤害',
+                borderColor: '#ef4444',
+                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                data: [],
+                borderWidth: 2,
+                pointRadius: 0,
+                fill: true
+            }, {
+                label: '当前防守方属性点',
+                type: 'scatter',
+                backgroundColor: '#1e293b',
+                data: [],
+                pointRadius: 6,
+                pointHoverRadius: 8
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { type: 'linear', title: { display: true, text: '防守方防御属性值 (Defense Stat)' } },
+                y: { title: { display: true, text: '造成伤害 (Damage)' }, beginAtZero: true }
+            }
+        }
+    });
+
+    // 绑定所有输入框的变化事件
+    document.querySelectorAll('input, select').forEach(el => {
+        el.addEventListener('input', calculateAll);
+    });
+
+    function calculateAll() {
+        // 1. 获取输入数据
+        const basePower = parseFloat(document.getElementById('basePower').value) || 0;
+        const flatBonus = parseFloat(document.getElementById('flatBonus').value) || 0;
+        
+        const isStab = parseInt(document.getElementById('isStab').value);
+        const awakening = parseInt(document.getElementById('awakening').value) || 0;
+        const extraMod = parseFloat(document.getElementById('extraMod').value) || 1.0;
+        const typeMod = parseFloat(document.getElementById('typeMod').value) || 1.0;
+        
+        const atkBuff = parseInt(document.getElementById('atkBuff').value) || 0;
+        const defBuff = parseInt(document.getElementById('defBuff').value) || 0;
+        
+        const statAtk = parseFloat(document.getElementById('statAtk').value) || 1;
+        const statDef = parseFloat(document.getElementById('statDef').value) || 1;
+        const mitigation = (parseFloat(document.getElementById('mitigation').value) || 0) / 100;
+        const combo = parseInt(document.getElementById('combo').value) || 1;
+
+        // 2. 核心数学计算逻辑
+        // 本系加成 (STAB)
+        let stabMod = 1.0;
+        if (isStab === 1) {
+            stabMod = 1 + 0.25 + 0.15 * awakening;
+        }
+
+        // 攻击增减益 (倒数处理防止崩坏)
+        let atkMod = 1.0;
+        if (atkBuff > 0) atkMod = 1 + 0.1 * atkBuff;
+        else if (atkBuff < 0) atkMod = 1 / (1 + 0.1 * Math.abs(atkBuff));
+
+        // 防御增减益 (同上)
+        let defMod = 1.0;
+        if (defBuff > 0) defMod = 1 / (1 + 0.1 * defBuff);
+        else if (defBuff < 0) defMod = 1 + 0.1 * Math.abs(defBuff);
+
+        // 面板威力计算
+        let finalPower = (basePower + flatBonus) * stabMod * extraMod * typeMod * atkMod * defMod;
+
+        // 单次伤害与总伤害计算
+        let singleDamage = (statAtk / statDef) * 0.9 * finalPower * (1 - mitigation);
+        let totalDamage = singleDamage * combo;
+
+        // 3. 更新UI数字
+        document.getElementById('displayPower').innerText = finalPower.toFixed(1);
+        document.getElementById('displayDamage').innerText = Math.round(totalDamage);
+
+        // 4. 生成图表曲线数据 (X轴: 防御属性值 10 到 1000)
+        let curveData = [];
+        for (let def = 10; def <= 1000; def += 10) {
+            let dmg = (statAtk / def) * 0.9 * finalPower * (1 - mitigation) * combo;
+            curveData.push({ x: def, y: Math.round(dmg) });
+        }
+        damageChart.data.datasets[0].data = curveData;
+        damageChart.data.datasets[1].data = [{ x: statDef, y: Math.round(totalDamage) }];
+        damageChart.update();
+
+        // 5. 生成演算日志
+        const logText = `【第一阶段：攻击技能威力计算】
+[基础威力] 手动输入 = ${basePower}
+[加算加成] = +${flatBonus}
+[本系加成] ${isStab ? `触发 (觉醒 ${awakening} 级) -> 系数 = 1 + 25% + 15%*${awakening} = ${stabMod.toFixed(2)}` : '未触发 -> 系数 = 1.0'}
+[克制关系] 乘算系数 = ${typeMod.toFixed(2)}
+[状态修正]
+  └ 攻击方 ${atkBuff} 层 -> 乘算系数 = ${atkMod.toFixed(3)} ${atkBuff < 0 ? '(触发倒数衰减)' : ''}
+  └ 防守方 ${defBuff} 层 -> 乘算系数 = ${defMod.toFixed(3)} ${defBuff > 0 ? '(触发倒数衰减)' : ''}
+
+>> 最终 UI 威力面板 = (${basePower} + ${flatBonus}) * ${stabMod.toFixed(2)} * ${extraMod} * ${typeMod} * ${atkMod.toFixed(3)} * ${defMod.toFixed(3)} = ${finalPower.toFixed(2)}
+
+【第二阶段：最终伤害底层结算】
+[攻防乘区] 攻防比 = ${statAtk} / ${statDef} = ${(statAtk/statDef).toFixed(3)}
+[阻尼系数] 0.9 (固定)
+[防御技能减伤] ${(mitigation*100).toFixed(0)}% -> 乘数 = ${(1-mitigation).toFixed(2)}
+
+>> 单击伤害 = ${statAtk}/${statDef} * 0.9 * ${finalPower.toFixed(2)} * ${(1-mitigation).toFixed(2)} = ${singleDamage.toFixed(2)}
+>> 总计伤害 = ${singleDamage.toFixed(2)} * ${combo} 连击 = ${totalDamage.toFixed(2)} (约等于 ${Math.round(totalDamage)})
+`;
+        document.getElementById('logArea').innerText = logText;
+    }
+
+    // 初始化运行
+    calculateAll();
+</script>
+</body>
+</html>
